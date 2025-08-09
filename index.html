@@ -1,0 +1,491 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Expense Tracker — House & Medical</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html,body { margin:0; background:#0a0a0a; color:#e5e5e5; font-family: system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial; }
+  .wrap { max-width: 1180px; margin: 24px auto; padding: 0 16px; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  .muted { color:#9ca3af; font-size:12px; }
+  .card { background:#111; border:1px solid #262626; border-radius:14px; padding:14px; margin:12px 0; }
+  input, select, button { font: inherit; color:inherit; background:#151515; border:1px solid #303030; padding:8px 10px; border-radius:10px; }
+  button { cursor:pointer; background:#232323; }
+  button.primary { background:#2d2d2d; border-color:#3a3a3a; }
+  button.warn { background:#3a2323; border-color:#5a2a2a; }
+  table { width:100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { padding:10px; border-top:1px solid #262626; text-align:left; vertical-align: top; }
+  th.money, td.money { text-align:right; }
+  tr:hover td { background:#101010; }
+  tfoot td { font-weight:700; border-top:2px solid #3a3a3a; }
+  .row-badge { padding:4px 8px; border:1px solid #303030; background:#161616; border-radius:8px; font-size:12px; }
+  .thumbs { display:flex; gap:6px; flex-wrap:wrap; }
+  .thumbs img { width:40px; height:40px; object-fit:cover; border-radius:6px; border:1px solid #2a2a2a; cursor:pointer; }
+  .actions { display:flex; gap:6px; justify-content:flex-end; }
+
+  /* Dashboard */
+  .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; }
+  .kpi { background:#0f0f0f; border:1px solid #2a2a2a; border-radius:12px; padding:12px; }
+  .kpi .label { font-size:12px; color:#a3a3a3; }
+  .kpi .value { font-size:20px; font-weight:700; margin-top:2px; }
+
+  .cat-breakdown { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .cat-row { background:#141414; border:1px solid #282828; border-radius:10px; padding:10px; }
+  .barrow { display:flex; justify-content:space-between; gap:8px; font-size:13px; margin-bottom:6px; }
+  .track { height:10px; background:#0e0e0e; border:1px solid #222; border-radius:999px; overflow:hidden; }
+  .fill-house { height:100%; background:#7c3aed; }  /* purple */
+  .fill-med { height:100%; background:#22d3ee; }    /* cyan */
+
+  .subcats { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .subbox { background:#141414; border:1px solid #282828; border-radius:10px; padding:10px; }
+  .subbox h4 { margin:0 0 8px; font-size:14px; color:#d4d4d4; }
+  .subline { margin-bottom:8px; }
+  .subline .barrow { margin:0 0 6px; }
+  .subline .track { height:8px; }
+  .subline .fill { height:100%; background:linear-gradient(90deg, #7c3aed, #22d3ee); }
+
+  .legend { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .dot { width:10px; height:10px; border-radius:999px; display:inline-block; }
+  .dot.house { background:#7c3aed; }
+  .dot.med { background:#22d3ee; }
+  .chart { width:100%; height:180px; display:block; }
+
+  /* Quick Add UX */
+  .hidden { display:none !important; }
+  .qx { display:grid; gap:10px; }
+  .qx-amount { position:relative; }
+  .qx-amount input { font-size:20px; padding-left:42px; height:46px; }
+  .qx-amount .prefix { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#a3a3a3; font-weight:600; }
+  .seg { display:inline-flex; background:#151515; border:1px solid #303030; border-radius:10px; overflow:hidden; }
+  .seg button { padding:10px 14px; border:0; background:transparent; color:#d4d4d4; cursor:pointer; }
+  .seg button.active { background:#262626; color:#fff; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { padding:8px 10px; border:1px solid #303030; background:#161616; border-radius:999px; cursor:pointer; }
+  .chip.active { background:#2c2c2c; border-color:#444; }
+  .qx-row { display:grid; grid-template-columns: 1fr; gap:10px; }
+  .qx-row.two { grid-template-columns: 1fr 1fr; }
+  .drop { border:1px dashed #3a3a3a; background:#121212; border-radius:12px; padding:12px; text-align:center; color:#a3a3a3; }
+  .drop.drag { background:#181818; border-color:#666; }
+  .add-big { width:100%; height:44px; font-weight:700; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Expense Tracker (House & Medical)</h1>
+    <div class="muted">Dark, simple, fast. Data is saved locally in your browser.</div>
+
+    <!-- Quick Add -->
+    <div class="card">
+      <!-- hidden selects to keep code simple -->
+      <select id="category" class="hidden"></select>
+      <select id="subcategory" class="hidden"></select>
+
+      <div class="qx">
+        <div class="qx-amount">
+          <span class="prefix">฿</span>
+          <input id="amount" placeholder="0.00" inputmode="decimal" />
+        </div>
+        <div class="chips" id="quickAmts"></div>
+
+        <div class="qx-row two">
+          <div>
+            <div class="muted" style="margin-bottom:6px;">Category</div>
+            <div class="seg" id="catSeg">
+              <button type="button" data-cat="House" class="active">House</button>
+              <button type="button" data-cat="Medical">Medical</button>
+            </div>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:6px;">Subcategory</div>
+            <div class="chips" id="subChips"></div>
+          </div>
+        </div>
+
+        <div class="qx-row two">
+          <input id="desc" placeholder="Description (optional)" />
+          <div>
+            <div class="muted" style="margin-bottom:6px;">Date</div>
+            <div class="chips" id="dateChips">
+              <span class="chip" data-date="today">Today</span>
+              <span class="chip" data-date="yesterday">Yesterday</span>
+              <input id="date" type="date" style="width:100%; margin-top:8px;" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="muted" style="margin-bottom:6px;">Attach images (optional)</div>
+          <div id="drop" class="drop">Click or drop images here<br><span id="dropInfo" class="muted"></span></div>
+          <input id="attach" type="file" accept="image/*" multiple class="hidden" />
+        </div>
+
+        <button id="add" class="primary add-big">+ Add</button>
+        <div class="muted">Images are compressed locally before saving.</div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card">
+      <div style="display:grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap:8px;">
+        <input id="search" placeholder="Search description" />
+        <select id="range">
+          <option value="7">Last 7 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last 12 months</option>
+          <option value="3650">All time</option>
+        </select>
+        <select id="catFilter"></select>
+        <select id="subcatFilter"><option value="All" selected>All subcategories</option></select>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="card">
+      <!-- KPIs (no Avg/Txn) -->
+      <div class="kpis">
+        <div class="kpi"><div class="label">Total (filtered)</div><div class="value" id="kpiTotal">฿ 0</div></div>
+        <div class="kpi"><div class="label">Transactions</div><div class="value" id="kpiCount">0</div></div>
+        <div class="kpi"><div class="label">Avg / Day</div><div class="value" id="kpiAvgDay">฿ 0</div></div>
+        <div class="kpi"><div class="label">Max Expense</div><div class="value" id="kpiMax">฿ 0</div></div>
+      </div>
+
+      <!-- Category breakdown -->
+      <div class="cat-breakdown" style="margin-top:12px;">
+        <div class="cat-row">
+          <div class="barrow"><span>House</span><span id="houseAmt">฿ 0 (0%)</span></div>
+          <div class="track"><div id="houseBar" class="fill-house" style="width:0%"></div></div>
+        </div>
+        <div class="cat-row">
+          <div class="barrow"><span>Medical</span><span id="medAmt">฿ 0 (0%)</span></div>
+          <div class="track"><div id="medBar" class="fill-med" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- Timeline (color-coded) -->
+      <div style="display:flex; justify-content:space-between; margin:12px 0 6px;">
+        <div class="legend"><span><span class="dot house"></span> House</span><span><span class="dot med"></span> Medical</span></div>
+        <div class="muted">30-day stacked timeline (hover bars for details)</div>
+      </div>
+      <svg id="timeline" class="chart" viewBox="0 0 700 180" preserveAspectRatio="none" aria-label="Spending timeline"></svg>
+
+      <!-- Subcategory breakdown -->
+      <div class="subcats" style="margin-top:12px;">
+        <div class="subbox"><h4>House — subcategories</h4><div id="subHouseBody"></div></div>
+        <div class="subbox"><h4>Medical — subcategories</h4><div id="subMedicalBody"></div></div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th><th>Category</th><th>Subcategory</th><th>Description</th><th>Docs</th><th class="money">Amount (฿)</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5">Total</td>
+            <td id="tableTotal" class="money">฿ 0</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+<script>
+  /* ---- Config & helpers ---- */
+  const STORAGE = "expense_house_medical_allinone_v1";
+  const SUBCATS = {
+    House: ["Construction","Furniture","Electricity","Others"],
+    Medical: ["Accident","OPD","Follow up","Other"],
+  };
+  const pad = (x)=> String(x).padStart(2,"0");
+  const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+  const fmt = (n)=> new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(n||0);
+
+  // image compression (max 1600px, jpeg 0.7)
+  async function compressImage(file, maxDim=1600, quality=0.7){
+    const dataURL = await new Promise((res, rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); });
+    const img = new Image(); img.src = dataURL; await new Promise(r=> img.onload=r);
+    let { width, height } = img;
+    if (Math.max(width,height) > maxDim){ const s = maxDim/Math.max(width,height); width=Math.round(width*s); height=Math.round(height*s); }
+    const c=document.createElement("canvas"); c.width=width; c.height=height; c.getContext("2d").drawImage(img,0,0,width,height);
+    return c.toDataURL("image/jpeg", quality);
+  }
+  async function filesToImages(files){ const a=[]; for(const f of files){ try{ a.push({name:f.name, url:await compressImage(f)});}catch{} } return a; }
+
+  /* ---- State ---- */
+  let data = [];
+  try { data = JSON.parse(localStorage.getItem(STORAGE)) || []; } catch { data = []; }
+  const save = ()=> localStorage.setItem(STORAGE, JSON.stringify(data));
+
+  /* ---- Elements ---- */
+  const $ = id => document.getElementById(id);
+  const amount=$("amount"), category=$("category"), subcategory=$("subcategory"),
+        desc=$("desc"), dateEl=$("date"), addBtn=$("add"), attach=$("attach");
+  const search=$("search"), range=$("range"), catFilter=$("catFilter"), subcatFilter=$("subcatFilter");
+  const rows=$("rows"), tableTotal=$("tableTotal");
+  const kpiTotal=$("kpiTotal"), kpiCount=$("kpiCount"), kpiAvgDay=$("kpiAvgDay"), kpiMax=$("kpiMax");
+  const houseAmtEl=$("houseAmt"), houseBarEl=$("houseBar"), medAmtEl=$("medAmt"), medBarEl=$("medBar");
+  const timeline=$("timeline");
+  const subHouseBody=$("subHouseBody"), subMedicalBody=$("subMedicalBody");
+
+  // quick add UI bits
+  const catSeg=document.getElementById("catSeg"), subChips=document.getElementById("subChips"),
+        quickAmts=document.getElementById("quickAmts"), dateChips=document.getElementById("dateChips"),
+        drop=document.getElementById("drop"), dropInfo=document.getElementById("dropInfo");
+
+  /* ---- Init selects ---- */
+  function fillCategorySelects(){
+    category.innerHTML = ["House","Medical"].map(v=>`<option>${v}</option>`).join("");
+    catFilter.innerHTML = ["All","House","Medical"].map(v=>`<option>${v}</option>`).join("");
+  }
+  function fillSubcategorySelect(cat, target){
+    const items = SUBCATS[cat] || ["Other"];
+    target.innerHTML = items.map(v=>`<option>${v}</option>`).join("");
+  }
+  fillCategorySelects();
+  fillSubcategorySelect("House", subcategory);
+  dateEl.value = todayISO();
+  amount.focus();
+
+  /* ---- Quick Add UX ---- */
+  const QUICK_AMOUNTS = [100,300,500,1000,1500,3000];
+  function renderQuickAmounts(){
+    quickAmts.innerHTML = QUICK_AMOUNTS.map(v=>`<span class="chip" data-amt="${v}">฿ ${v.toLocaleString()}</span>`).join("");
+    quickAmts.querySelectorAll(".chip").forEach(ch=>{
+      ch.onclick = ()=>{ const v=parseFloat((amount.value||"0").replace(/,/g,""))||0; amount.value = v ? (v+parseFloat(ch.dataset.amt)) : ch.dataset.amt; amount.focus(); };
+    });
+  }
+  function setCategory(cat){
+    catSeg.querySelectorAll("button").forEach(b=> b.classList.toggle("active", b.dataset.cat===cat));
+    category.innerHTML = ["House","Medical"].map(v=>`<option ${v===cat?"selected":""}>${v}</option>`).join("");
+    const subs = SUBCATS[cat] || ["Other"];
+    subChips.innerHTML = subs.map((s,i)=>`<span class="chip ${i===0?"active":""}" data-sub="${s}">${s}</span>`).join("");
+    subChips.querySelectorAll(".chip").forEach(ch=>{
+      ch.onclick = ()=>{ subChips.querySelectorAll(".chip").forEach(c=>c.classList.remove("active")); ch.classList.add("active"); subcategory.innerHTML = `<option selected>${ch.dataset.sub}</option>`; };
+    });
+    subcategory.innerHTML = `<option selected>${subs[0]}</option>`;
+  }
+  catSeg.onclick = (e)=>{ const btn=e.target.closest("button[data-cat]"); if(btn) setCategory(btn.dataset.cat); };
+  function setDateShortcut(kind){ const d=new Date(); if(kind==="yesterday") d.setDate(d.getDate()-1); dateEl.value = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+  dateChips.querySelectorAll(".chip").forEach(ch=>{ ch.onclick = ()=>{ dateChips.querySelectorAll(".chip").forEach(c=>c.classList.remove("active")); ch.classList.add("active"); setDateShortcut(ch.dataset.date); }; });
+  drop.onclick = ()=> attach.click();
+  ["dragenter","dragover"].forEach(ev=> drop.addEventListener(ev, e=>{ e.preventDefault(); drop.classList.add("drag"); }));
+  ["dragleave","drop"].forEach(ev=> drop.addEventListener(ev, e=>{ e.preventDefault(); drop.classList.remove("drag"); }));
+  drop.addEventListener("drop", e=>{ const dt=e.dataTransfer; if(dt && dt.files && dt.files.length){ attach.files = dt.files; dropInfo.textContent = `${dt.files.length} file(s) selected`; } });
+  attach.addEventListener("change", (e)=>{ dropInfo.textContent = attach.files.length ? `${attach.files.length} file(s) selected` : ""; });
+
+  renderQuickAmounts();
+  setCategory("House");
+  setDateShortcut("today");
+  amount.addEventListener("keydown",(e)=>{ if(e.key==="Enter") addBtn.click(); });
+
+  /* ---- CRUD ---- */
+  async function addItem(){
+    const v = parseFloat((amount.value||"").trim());
+    if(isNaN(v)) { amount.focus(); return; }
+    let images = [];
+    if (attach.files && attach.files.length) images = await filesToImages(attach.files);
+    data.unshift({
+      id: Date.now()+"_"+Math.random().toString(16).slice(2),
+      date: dateEl.value || todayISO(),
+      category: category.value,
+      subcategory: subcategory.value,
+      description: (desc.value||"").trim(),
+      amount: v,
+      images
+    });
+    amount.value=""; desc.value=""; attach.value=""; dropInfo.textContent=""; setDateShortcut("today");
+    save(); render(); amount.focus();
+  }
+  function removeItem(id){ data = data.filter(x=>x.id!==id); save(); render(); }
+  async function addDocsToItem(id, files){
+    if (!files || !files.length) return;
+    const imgs = await filesToImages(files);
+    const it = data.find(d=>d.id===id); if(!it) return;
+    it.images = (it.images||[]).concat(imgs); save(); render();
+  }
+
+  /* ---- Filters ---- */
+  function filtered(){
+    const q=(search.value||"").toLowerCase().trim();
+    const days=parseInt(range.value,10);
+    const now=new Date(); const cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(isNaN(days)?3650:days));
+    return data.filter(e=>{
+      const okCat = catFilter.value==="All" || e.category===catFilter.value;
+      const okSub = subcatFilter.value==="All" || e.subcategory===subcatFilter.value;
+      const okQ = !q || (e.description||"").toLowerCase().includes(q);
+      const okD = new Date(e.date) >= cutoff;
+      return okCat && okSub && okQ && okD;
+    });
+  }
+
+  /* ---- Dashboard ---- */
+  const sum = (arr, fn)=> arr.reduce((s,x)=> s + fn(x), 0);
+  function dateKeys(days=30){ const t=new Date(), a=[]; for(let i=days-1;i>=0;i--){ const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()-i); a.push(`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`);} return a; }
+
+  function renderKPIs(list){
+    const total = sum(list,x=>x.amount);
+    const count = list.length;
+    const dCount = parseInt(range.value,10) || 30;
+    const avgDay = dCount ? total/dCount : 0;
+    const maxAmt = count ? Math.max(...list.map(x=>x.amount)) : 0;
+    kpiTotal.textContent = "฿ " + fmt(total);
+    kpiCount.textContent = fmt(count);
+    kpiAvgDay.textContent = "฿ " + fmt(avgDay);
+    kpiMax.textContent = "฿ " + fmt(maxAmt);
+  }
+  function renderCategoryBars(list){
+    const total = sum(list,x=>x.amount) || 0;
+    const house = sum(list.filter(x=>x.category==="House"), x=>x.amount);
+    const med = sum(list.filter(x=>x.category==="Medical"), x=>x.amount);
+    const hp = total ? Math.round((house/total)*100) : 0;
+    const mp = total ? Math.round((med/total)*100) : 0;
+    houseAmtEl.textContent = `฿ ${fmt(house)} (${hp}%)`; medAmtEl.textContent = `฿ ${fmt(med)} (${mp}%)`;
+    houseBarEl.style.width = hp + "%"; medBarEl.style.width = mp + "%";
+  }
+  function renderSubcatColumns(list){
+    const byH = list.filter(x=>x.category==="House"), byM = list.filter(x=>x.category==="Medical");
+    const tH = sum(byH,x=>x.amount)||0, tM = sum(byM,x=>x.amount)||0;
+    const mapH = new Map(); byH.forEach(e=> mapH.set(e.subcategory,(mapH.get(e.subcategory)||0)+e.amount));
+    const mapM = new Map(); byM.forEach(e=> mapM.set(e.subcategory,(mapM.get(e.subcategory)||0)+e.amount));
+    function build(container, m, t){
+      container.innerHTML=""; if(!t){ container.innerHTML=`<div class="muted">No data.</div>`; return; }
+      for(const [name,val] of [...m.entries()].sort((a,b)=>b[1]-a[1])){
+        const pct = Math.round((val/t)*100);
+        const row=document.createElement("div"); row.className="subline";
+        row.innerHTML = `<div class="barrow"><span>${name}</span><span>฿ ${fmt(val)} (${pct}%)</span></div>
+                         <div class="track"><div class="fill" style="width:${pct}%"></div></div>`;
+        container.appendChild(row);
+      }
+    }
+    build(subHouseBody, mapH, tH); build(subMedicalBody, mapM, tM);
+  }
+  function renderTimeline(list){
+    const keys = dateKeys(30);
+    const W=700, H=180, padX=26, padY=22, gap=2;
+    const bw = (W - padX*2 - gap*(keys.length-1)) / keys.length;
+    const series = keys.map(k=>({date:k, House:0, Medical:0}));
+    const idx=new Map(series.map((o,i)=>[o.date,i]));
+    for(const e of list){ const i=idx.get(e.date); if(i!==undefined){ series[i][e.category]+=e.amount; } }
+    const maxVal=Math.max(1,...series.map(s=>s.House+s.Medical));
+    const scale=v=>(H - padY*2)*(v/maxVal);
+    const parts=[];
+    parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#0f0f0f" stroke="#242424"/>`);
+    for(let g=0; g<=4; g++){ const y=H-padY-(H-padY*2)*(g/4); const val=Math.round(maxVal*(g/4));
+      parts.push(`<line x1="${padX}" y1="${y}" x2="${W-padX}" y2="${y}" stroke="#1f1f1f" stroke-width="1"/>`);
+      parts.push(`<text x="${padX-6}" y="${y+4}" font-size="10" fill="#9ca3af" text-anchor="end">${val}</text>`);}
+    let x=padX;
+    series.forEach((s,i)=>{ const h=scale(s.House), m=scale(s.Medical); const base=H-padY; const yM=base-m; const yH=yM-h;
+      if(i%7===0) parts.push(`<text x="${x+bw/2}" y="${H-6}" font-size="10" fill="#9ca3af" text-anchor="middle">${s.date.slice(5)}</text>`);
+      parts.push(`<rect x="${x}" y="${yM}" width="${bw}" height="${m}" fill="#22d3ee"><title>${s.date}\nMedical: ฿ ${fmt(s.Medical)}</title></rect>`);
+      parts.push(`<rect x="${x}" y="${yH}" width="${bw}" height="${h}" fill="#7c3aed"><title>${s.date}\nHouse: ฿ ${fmt(s.House)}</title></rect>`);
+      x += bw + gap;
+    });
+    timeline.setAttribute("viewBox",`0 0 ${W} ${H}`); timeline.innerHTML = parts.join("");
+  }
+
+  /* ---- Table (edit + docs) ---- */
+  function renderTable(list){
+    rows.innerHTML=""; let total=0;
+    if(list.length===0){
+      rows.innerHTML = `<tr><td colspan="7" class="muted">No expenses yet. Add one above.</td></tr>`;
+    }else{
+      for(const e of list){ total += e.amount;
+        const tr=document.createElement("tr"); tr.dataset.id=e.id;
+        const imgs=(e.images||[]).map((im,i)=>`<img src="${im.url}" alt="${im.name||('doc'+i)}" title="${im.name||''}" onclick="window.open('${im.url}','_blank')">`).join("");
+        tr.innerHTML = `
+          <td>${e.date}</td>
+          <td><span class="row-badge">${e.category}</span></td>
+          <td><span class="row-badge">${e.subcategory||"—"}</span></td>
+          <td>${e.description||"—"}</td>
+          <td><div class="thumbs">${imgs}</div><div style="margin-top:6px;"><input type="file" accept="image/*" multiple data-docinput="${e.id}" style="width:100%"></div></td>
+          <td class="money">฿ ${fmt(e.amount)}</td>
+          <td class="actions"><button data-edit="${e.id}">Edit</button><button class="warn" data-del="${e.id}">Delete</button></td>`;
+        rows.appendChild(tr);
+      }
+    }
+    tableTotal.textContent = "฿ " + fmt(total);
+    rows.querySelectorAll("[data-del]").forEach(btn=> btn.onclick=()=> removeItem(btn.dataset.del));
+    rows.querySelectorAll("[data-docinput]").forEach(inp=> inp.onchange=async(ev)=>{ await addDocsToItem(inp.dataset.docinput, ev.target.files); });
+    rows.querySelectorAll("[data-edit]").forEach(btn=> btn.onclick=()=> openEdit(btn.dataset.edit));
+  }
+  function openEdit(id){
+    const e = data.find(d=>d.id===id); if(!e) return;
+    const tr = rows.querySelector(`tr[data-id="${id}"]`); if(!tr) return;
+    tr.innerHTML = `
+      <td><input type="date" value="${e.date}"></td>
+      <td><select class="edit-cat"><option ${e.category==="House"?"selected":""}>House</option><option ${e.category==="Medical"?"selected":""}>Medical</option></select></td>
+      <td><select class="edit-sub"></select></td>
+      <td><input class="edit-desc" placeholder="Description" value="${e.description||""}"></td>
+      <td>
+        <div class="thumbs">${(e.images||[]).map((im,i)=>`<img src="${im.url}" title="${im.name||''}" onclick="window.open('${im.url}','_blank')">`).join("")}</div>
+        <div style="margin-top:6px;"><input type="file" accept="image/*" multiple class="edit-docs"></div>
+      </td>
+      <td class="money"><input class="edit-amt" inputmode="decimal" value="${e.amount}" style="text-align:right; width:120px;"></td>
+      <td class="actions"><button class="primary save">Save</button><button class="warn cancel">Cancel</button></td>`;
+    const catSel=tr.querySelector(".edit-cat"), subSel=tr.querySelector(".edit-sub");
+    const fillSubs=()=>{ const items=SUBCATS[catSel.value]||["Other"]; subSel.innerHTML=items.map(v=>`<option ${v===e.subcategory?"selected":""}>${v}</option>`).join("");
+      if(e.subcategory && !items.includes(e.subcategory)){ const o=document.createElement("option"); o.textContent=e.subcategory; o.selected=true; subSel.appendChild(o); } };
+    fillSubs(); catSel.onchange=fillSubs;
+    tr.querySelector(".cancel").onclick = render;
+    tr.querySelector(".save").onclick = async ()=>{
+      const newDate = tr.querySelector('input[type="date"]').value || e.date;
+      const newCat = catSel.value;
+      const newSub = subSel.value;
+      const newDesc = tr.querySelector(".edit-desc").value.trim();
+      const newAmt = parseFloat(tr.querySelector(".edit-amt").value);
+      if(isNaN(newAmt)){ alert("Amount invalid."); return; }
+      const files = tr.querySelector(".edit-docs").files;
+      if(files && files.length){ const imgs=await filesToImages(files); e.images=(e.images||[]).concat(imgs); }
+      e.date=newDate; e.category=newCat; e.subcategory=newSub; e.description=newDesc; e.amount=newAmt;
+      save(); render();
+    };
+  }
+
+  /* ---- Render driver ---- */
+  function filtered(){
+    const q=(search.value||"").toLowerCase().trim();
+    const days=parseInt(range.value,10); const now=new Date(); const cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(isNaN(days)?3650:days));
+    return data.filter(e=>{
+      const okCat=catFilter.value==="All"||e.category===catFilter.value;
+      const okSub=subcatFilter.value==="All"||e.subcategory===subcatFilter.value;
+      const okQ=!q||(e.description||"").toLowerCase().includes(q);
+      const okD=new Date(e.date)>=cutoff;
+      return okCat&&okSub&&okQ&&okD;
+    });
+  }
+  function render(){
+    // sync subcat filter options
+    const cf = catFilter.value;
+    subcatFilter.innerHTML = `<option value="All">All subcategories</option>`;
+    if (cf==="All"){ const set=new Set(data.map(d=>d.subcategory).filter(Boolean)); for(const s of [...set].sort()) subcatFilter.innerHTML+=`<option>${s}</option>`; }
+    else { const set=new Set(data.filter(d=>d.category===cf).map(d=>d.subcategory).filter(Boolean));
+           const base=(set.size?[...set].sort():SUBCATS[cf]||[]); for(const s of base) subcatFilter.innerHTML+=`<option>${s}</option>`; }
+
+    const list = filtered();
+    renderKPIs(list);
+    renderCategoryBars(list);
+    renderTimeline(list);
+    renderSubcatColumns(list);
+    renderTable(list);
+  }
+
+  /* ---- Events ---- */
+  addBtn.onclick = addItem;
+  desc.addEventListener("keydown",(e)=>{ if(e.key==="Enter") addBtn.click(); });
+  catFilter.addEventListener("change", ()=>{ subcatFilter.value="All"; render(); });
+  [search, range, subcatFilter].forEach(el=> el.addEventListener("input", render));
+
+  render();
+</script>
+</body>
+</html>
